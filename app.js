@@ -33,6 +33,7 @@ const $ = (selector) => document.querySelector(selector);
 const state = makeDefaultState();
 const memoryGrid = $("#memory-grid");
 const memoryDialog = $("#memory-dialog");
+const imageViewerDialog = $("#image-viewer-dialog");
 const memoryForm = $("#memory-form");
 const securityDialog = $("#security-dialog");
 const securityForm = $("#security-form");
@@ -137,12 +138,12 @@ function renderMemories() {
     const cover = memory.type === "photo" && imageSource
       ? `<img src="${escapeHtml(imageSource)}" alt="" loading="lazy" />`
       : "";
-    const icon = memory.type === "video" ? "▷" : memory.type === "song" ? "♫" : "♡";
+    const icon = memory.type === "video" ? "▷" : memory.type === "song" ? "♫" : "▧";
     const typeLabel = memory.type === "photo" ? "PHOTO" : memory.type === "video" ? "LITTLE VIDEO" : "OUR SONG";
     const coverClass = `memory-cover ${memory.type}${cover ? " has-image" : ""}`;
     return `<article class="memory-card" data-index="${index}" tabindex="0" aria-label="${escapeHtml(memory.title)} — open memory">
       <button class="card-remove" type="button" aria-label="Remove ${escapeHtml(memory.title)}" data-remove="${index}">×</button>
-      <div class="${coverClass}">${cover}<span class="cover-symbol">${icon}</span></div>
+      <div class="${coverClass}">${cover}${cover ? "" : `<span class="cover-symbol">${icon}</span>`}</div>
       <span class="memory-card-title">${escapeHtml(memory.title)}</span>
       <span class="memory-card-kind">${typeLabel}</span>
     </article>`;
@@ -659,7 +660,16 @@ memoryGrid.addEventListener("click", (event) => {
   const card = event.target.closest(".memory-card");
   if (!card) return;
   const memory = state.memories[Number(card.dataset.index)];
-  if (memory && (memory.imageData || isSafeHttpUrl(memory.url))) {
+  if (memory?.type === "photo" && (memory.imageData || isSafeHttpUrl(memory.url))) {
+    const image = $("#image-viewer-image");
+    image.src = memory.imageData || memory.url;
+    image.alt = memory.title;
+    $("#image-viewer-title").textContent = memory.title;
+    const description = $("#image-viewer-description");
+    description.textContent = memory.description;
+    description.hidden = !memory.description;
+    imageViewerDialog.showModal();
+  } else if (memory && isSafeHttpUrl(memory.url)) {
     window.open(memory.imageData || memory.url, "_blank", "noopener,noreferrer");
   }
 });
@@ -668,10 +678,13 @@ memoryGrid.addEventListener("keydown", (event) => {
   if ((event.key === "Enter" || event.key === " ") && event.target.matches(".memory-card")) {
     event.preventDefault();
     const memory = state.memories[Number(event.target.dataset.index)];
-    if (memory && (memory.imageData || isSafeHttpUrl(memory.url))) {
-      window.open(memory.imageData || memory.url, "_blank", "noopener,noreferrer");
-    }
+    memoryGrid.querySelector(`[data-index="${event.target.dataset.index}"]`)?.click();
   }
+});
+
+$("#image-viewer-close").addEventListener("click", () => imageViewerDialog.close());
+imageViewerDialog.addEventListener("click", (event) => {
+  if (event.target === imageViewerDialog) imageViewerDialog.close();
 });
 
 $("#memory-url").addEventListener("input", () => {

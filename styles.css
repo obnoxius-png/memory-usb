@@ -100,9 +100,10 @@ h1 { font: 500 clamp(34px, 4.2vw, 53px)/1.14 var(--serif); letter-spacing: -1.3p
 .memory-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
 .memory-card { position: relative; min-width: 0; border: 1px solid #ffffff9c; border-radius: 7px; padding: 5px; background: #fffcf7a8; cursor: pointer; text-align: left; color: #5d514c; overflow: hidden; transition: transform .2s, box-shadow .2s; }
 .memory-card:hover { transform: translateY(-3px); box-shadow: 0 7px 12px #5e453518; }
-.memory-cover { height: clamp(50px, 6vw, 75px); border-radius: 4px; overflow: hidden; background: linear-gradient(135deg,#d8b6a8,#efd9c9); position: relative; display: grid; place-items: center; color: white; font-size: 23px; }
-.memory-cover img { height: 100%; width: 100%; object-fit: cover; }
+.memory-cover { height: clamp(90px, 9vw, 125px); border-radius: 4px; overflow: hidden; background: linear-gradient(135deg,#d8b6a8,#efd9c9); position: relative; display: grid; place-items: center; color: white; font-size: 23px; }
+.memory-cover img { height: 100%; width: 100%; object-fit: contain; }
 .memory-cover::after { content: ""; position: absolute; inset: 0; background: linear-gradient(0deg,#36272335,transparent 60%); pointer-events: none; }
+.memory-cover.has-image::after { display: none; }
 .memory-cover.video { background: linear-gradient(135deg,#938eaa,#d7a89d); }.memory-cover.song { background: linear-gradient(135deg,#876b70,#d3a58d); }
 .memory-cover .cover-symbol { position: absolute; z-index: 1; text-shadow: 0 2px 8px #0004; }
 .memory-card-title { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 8px; font-weight: 600; padding: 6px 2px 1px; }
@@ -135,6 +136,12 @@ h1 { font: 500 clamp(34px, 4.2vw, 53px)/1.14 var(--serif); letter-spacing: -1.3p
 .page-footer { padding: 23px 0 30px; text-align: center; color: #a2958d; font: italic 11px var(--serif); }.page-footer span { color: #c5857f; font-style: normal; }
 .memory-dialog { width: min(440px, calc(100% - 30px)); border: 1px solid #eee4dd; border-radius: 14px; padding: 26px; color: var(--ink); background: #fffdfb; box-shadow: 0 24px 80px #43352b36; }
 .memory-dialog::backdrop { background: #342a27a3; backdrop-filter: blur(4px); }
+.image-viewer-dialog { position: relative; width: min(1100px, calc(100% - 32px)); max-width: none; max-height: calc(100% - 32px); padding: 42px 20px 18px; border: 1px solid #eee4dd; border-radius: 12px; color: var(--ink); background: #fffdfb; box-shadow: 0 24px 80px #43352b36; }
+.image-viewer-dialog::backdrop { background: #342a27d9; backdrop-filter: blur(4px); }
+.image-viewer-dialog h2 { margin: 0 36px 12px 0; font: 500 20px var(--serif); }
+.image-viewer-dialog img { display: block; width: 100%; max-height: calc(100vh - 150px); object-fit: contain; }
+.image-viewer-dialog p { margin: 12px 0 0; color: #81746d; font: 12px/1.5 var(--serif); }
+.image-viewer-close { position: absolute; top: 9px; right: 12px; width: 30px; height: 30px; border: 0; border-radius: 50%; background: #f2ece8; color: #655752; font-size: 22px; cursor: pointer; }
 .memory-dialog form { display: flex; flex-direction: column; }
 .dialog-heading { display: flex; align-items: flex-start; justify-content: space-between; margin-bottom: 20px; }
 .dialog-kicker { color: #ae8176; letter-spacing: .14em; font-size: 8px; font-weight: 700; }
@@ -302,9 +309,9 @@ body { position: relative; isolation: isolate; background: var(--page-color, #e8
   .desktop { min-height: 415px; height: 105vw; max-height: 500px; }
   .desktop-welcome { top: 7%; left: 6%; }.desktop-welcome h2 { font-size: clamp(22px,6vw,29px); }
   .welcome-caption { font-size: 9px; }
-  .desktop-widgets { top: 34%; bottom: 11%; left: 5%; right: 5%; width: 90%; height: auto; gap: 8px; }
-  .sticky-note { width: min(205px, 72%); min-height: 104px; }
-  .memory-cover { height: clamp(52px, 16vw, 77px); }
+  .desktop-widgets { top: 31%; bottom: 11%; left: 5%; right: 5%; width: 90%; height: auto; gap: 8px; }
+  .sticky-note { width: min(205px, 72%); min-height: 85px; }
+  .memory-cover { height: clamp(82px, 21vw, 105px); }
   .memory-grid { grid-auto-flow: column; grid-auto-columns: calc((100% - 10px)/3); grid-template-columns: none; gap: 5px; overflow-x: auto; scrollbar-width: none; }
   .memory-grid::-webkit-scrollbar { display: none; }
   .memory-card { padding: 4px; }
