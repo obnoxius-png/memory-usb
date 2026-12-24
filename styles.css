@@ -149,6 +149,7 @@ h1 { font: 500 clamp(34px, 4.2vw, 53px)/1.14 var(--serif); letter-spacing: -1.3p
 .memory-dialog input,.memory-dialog textarea { border: 1px solid #e9e2dc; background: #fff; color: #514743; border-radius: 7px; padding: 10px 11px; outline: none; font-size: 11px; resize: vertical; }
 .memory-dialog input:focus,.memory-dialog textarea:focus { border-color: #c98c82; box-shadow: 0 0 0 3px #c98c821a; }
 .memory-dialog input::placeholder,.memory-dialog textarea::placeholder { color: #b7ada7; }
+.memory-dialog input[type="file"] { padding: 8px; }
 .form-hint { color: #a69b94; font-size: 9px; line-height: 1.5; margin: 9px 0 0; }
 .dialog-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 19px; }
 .dialog-actions .button { font-size: 10px; padding: 10px 13px; }

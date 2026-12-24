@@ -178,7 +178,12 @@
         </div>
         <label class="field-label" for="memory-title">A LITTLE TITLE</label>
         <input id="memory-title" name="title" maxlength="60" placeholder="The day we got lost (and didn't mind)" required />
-        <label class="field-label" for="memory-url">LINK <span class="field-hint">photo, YouTube, or Spotify URL</span></label>
+        <div id="photo-upload-field">
+          <label class="field-label" for="memory-file">UPLOAD A PHOTO <span class="field-hint">choose from your device</span></label>
+          <input id="memory-file" name="photo" type="file" accept="image/*" aria-describedby="photo-upload-hint" />
+          <p class="form-hint" id="photo-upload-hint">Images up to 12 MB are resized to 512 KB and encrypted in this browser. For shareable keepsakes, use a photo link.</p>
+        </div>
+        <label class="field-label" id="memory-url-label" for="memory-url">PHOTO LINK <span class="field-hint">optional alternative</span></label>
         <input id="memory-url" name="url" type="url" placeholder="https://..." />
         <label class="field-label" for="memory-description">WHY THIS ONE?</label>
         <textarea id="memory-description" name="description" rows="2" maxlength="120" placeholder="The little story behind this moment..."></textarea>

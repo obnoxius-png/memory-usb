@@ -24,6 +24,9 @@ const memoryTypes = ["photo", "video", "song"];
 const storageKey = "little-things-keepsake-v2";
 const legacyStorageKey = "little-things-keepsake-v1";
 const kdfIterations = 310_000;
+const maxImageInputBytes = 12 * 1024 * 1024;
+const maxImageDataBytes = 512 * 1024;
+const maxImageDataLength = 720_000;
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
 const $ = (selector) => document.querySelector(selector);
@@ -92,7 +95,10 @@ function normalizeState(value) {
   if (!value.memories.every((memory) =>
     memory && memoryTypes.includes(memory.type) &&
     typeof memory.title === "string" && typeof memory.description === "string" &&
-    typeof memory.url === "string")) return null;
+    typeof memory.url === "string" &&
+    (memory.imageData === undefined ||
+      (typeof memory.imageData === "string" && memory.imageData.length <= maxImageDataLength &&
+        (memory.imageData === "" || /^data:image\/(?:webp|png);base64,[A-Za-z0-9+/]+={0,2}$/.test(memory.imageData)))))) return null;
   if (typeof value.note !== "string") return null;
 
   const defaults = makeDefaultState();
@@ -104,6 +110,7 @@ function normalizeState(value) {
       title: memory.title.slice(0, 120),
       description: memory.description.slice(0, 500),
       url: memory.url.slice(0, 4096),
+      imageData: memory.imageData || "",
     })),
     wallpaper: wallpaperNames.includes(value.wallpaper) || value.wallpaper === "custom" ? value.wallpaper : defaults.wallpaper,
     wallpaperColor: isHexColor(value.wallpaperColor) ? value.wallpaperColor : defaults.wallpaperColor,
@@ -126,8 +133,9 @@ function isHexColor(value) {
 function renderMemories() {
   memoryGrid.innerHTML = state.memories.map((memory, index) => {
     const url = isSafeHttpUrl(memory.url) ? memory.url : "";
-    const cover = memory.type === "photo" && url
-      ? `<img src="${escapeHtml(url)}" alt="" loading="lazy" />`
+    const imageSource = memory.imageData || url;
+    const cover = memory.type === "photo" && imageSource
+      ? `<img src="${escapeHtml(imageSource)}" alt="" loading="lazy" />`
       : "";
     const icon = memory.type === "video" ? "▷" : memory.type === "song" ? "♫" : "♡";
     const typeLabel = memory.type === "photo" ? "PHOTO" : memory.type === "video" ? "LITTLE VIDEO" : "OUR SONG";
@@ -373,11 +381,14 @@ function openMemoryDialog(type = "photo") {
   $("#dialog-title").textContent = "Add a memory";
   $("#save-memory").innerHTML = "Add to our memories <span>♡</span>";
   $("#type-picker").hidden = false;
+  $("#memory-url-label").hidden = false;
+  $("#memory-url").hidden = false;
   $("#memory-title").value = "";
   $("#memory-title").placeholder = "The day we got lost (and didn't mind)";
   $("#memory-url").value = "";
   $("#memory-url").placeholder = "https://...";
   $("#memory-url").required = false;
+  $("#memory-file").value = "";
   $("#memory-description").value = "";
   $("#memory-description").placeholder = "The little story behind this moment...";
   setSelectedType(type);
@@ -389,10 +400,14 @@ function openNoteDialog() {
   $("#dialog-kicker").textContent = "A LITTLE MESSAGE";
   $("#dialog-title").textContent = "Write your note";
   $("#type-picker").hidden = true;
+  $("#photo-upload-field").hidden = true;
+  $("#memory-url-label").hidden = true;
+  $("#memory-url").hidden = true;
   $("#memory-title").value = state.signature;
   $("#memory-title").placeholder = "always, me ♡";
   $("#memory-url").value = "";
   $("#memory-url").required = false;
+  $("#memory-file").value = "";
   $("#memory-description").value = state.note;
   $("#memory-description").placeholder = "Write something from the heart...";
   $("#save-memory").innerHTML = "Save your note <span>♡</span>";
@@ -401,11 +416,54 @@ function openNoteDialog() {
 
 function setSelectedType(type) {
   selectedType = type;
+  if (type !== "photo") $("#memory-file").value = "";
   document.querySelectorAll(".type-option").forEach((button) => {
     button.classList.toggle("selected", button.dataset.type === type);
   });
   const labels = { photo: "photo", video: "YouTube video", song: "Spotify track or playlist" };
+  $("#photo-upload-field").hidden = type !== "photo";
+  $("#memory-url-label").innerHTML = type === "photo"
+    ? 'PHOTO LINK <span class="field-hint">optional alternative</span>'
+    : 'LINK <span class="field-hint">YouTube or Spotify URL</span>';
   $("#memory-url").placeholder = `Link to a ${labels[type]}`;
+}
+
+async function optimizeImage(file) {
+  if (!file.type.startsWith("image/")) throw new Error("Please choose an image file.");
+  if (file.size > maxImageInputBytes) throw new Error("Choose a photo smaller than 12 MB.");
+
+  let bitmap;
+  try {
+    bitmap = await createImageBitmap(file);
+    const canvas = document.createElement("canvas");
+    const context = canvas.getContext("2d");
+    if (!context) throw new Error("Your browser could not prepare this photo.");
+
+    let scale = Math.min(1, 1200 / Math.max(bitmap.width, bitmap.height));
+    for (let attempt = 0; attempt < 8; attempt++) {
+      canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+      canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+      context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+      const quality = Math.max(0.5, 0.82 - attempt * 0.06);
+      const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/webp", quality));
+      if (!blob) throw new Error("Your browser could not prepare this photo.");
+      if (blob.size <= maxImageDataBytes) {
+        return await new Promise((resolve, reject) => {
+          const reader = new FileReader();
+          reader.addEventListener("load", () => resolve(reader.result), { once: true });
+          reader.addEventListener("error", () => reject(new Error("Could not read this photo.")), { once: true });
+          reader.readAsDataURL(blob);
+        });
+      }
+      scale *= 0.8;
+    }
+    throw new Error("This photo could not be reduced enough. Try a smaller image.");
+  } catch (error) {
+    if (error instanceof Error && /^(Your browser|Could not|This photo)/.test(error.message)) throw error;
+    throw new Error("Could not open this image. Try a JPEG, PNG, or WebP photo.");
+  } finally {
+    bitmap?.close();
+  }
 }
 
 async function shareKeepsake() {
@@ -423,7 +481,9 @@ async function shareKeepsake() {
     const token = encodeBase64Url(encoder.encode(JSON.stringify(envelope)));
     const link = `${location.origin}${location.pathname}#keepsake=${token}`;
     if (link.length > 12_000) {
-      showToast("This link is too large to share. Remove some memories or use shorter links.");
+      showToast(state.memories.some((memory) => memory.imageData)
+        ? "Uploaded photos are saved on this device. Use photo links to share your keepsake."
+        : "This link is too large to share. Remove some memories or use shorter links.");
       return;
     }
     history.replaceState(null, "", link);
@@ -599,18 +659,30 @@ memoryGrid.addEventListener("click", (event) => {
   const card = event.target.closest(".memory-card");
   if (!card) return;
   const memory = state.memories[Number(card.dataset.index)];
-  if (memory && isSafeHttpUrl(memory.url)) window.open(memory.url, "_blank", "noopener,noreferrer");
+  if (memory && (memory.imageData || isSafeHttpUrl(memory.url))) {
+    window.open(memory.imageData || memory.url, "_blank", "noopener,noreferrer");
+  }
 });
 
 memoryGrid.addEventListener("keydown", (event) => {
   if ((event.key === "Enter" || event.key === " ") && event.target.matches(".memory-card")) {
     event.preventDefault();
     const memory = state.memories[Number(event.target.dataset.index)];
-    if (memory && isSafeHttpUrl(memory.url)) window.open(memory.url, "_blank", "noopener,noreferrer");
+    if (memory && (memory.imageData || isSafeHttpUrl(memory.url))) {
+      window.open(memory.imageData || memory.url, "_blank", "noopener,noreferrer");
+    }
   }
 });
 
-memoryForm.addEventListener("submit", (event) => {
+$("#memory-url").addEventListener("input", () => {
+  if ($("#memory-url").value) $("#memory-file").value = "";
+});
+
+$("#memory-file").addEventListener("change", () => {
+  if ($("#memory-file").files.length) $("#memory-url").value = "";
+});
+
+memoryForm.addEventListener("submit", async (event) => {
   event.preventDefault();
   const title = $("#memory-title").value.trim();
   const description = $("#memory-description").value.trim();
@@ -620,11 +692,21 @@ memoryForm.addEventListener("submit", (event) => {
     $("#save-memory").innerHTML = "Add to our memories <span>♡</span>";
   } else {
     const url = $("#memory-url").value.trim();
+    const file = $("#memory-file").files[0];
     if (url && !isSafeHttpUrl(url)) {
       showToast("Please use a link that starts with http:// or https://");
       return;
     }
-    state.memories.unshift({ type: selectedType, title, description, url });
+    let imageData = "";
+    if (file) {
+      try {
+        imageData = await optimizeImage(file);
+      } catch (error) {
+        showToast(error.message);
+        return;
+      }
+    }
+    state.memories.unshift({ type: selectedType, title, description, url: file ? "" : url, imageData });
   }
   renderMemories();
   void persist();
