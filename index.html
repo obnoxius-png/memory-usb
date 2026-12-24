@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#f8f5f0" />
+    <meta
+      name="description"
+      content="A little digital keepsake for the moments you never want to lose."
+    />
+    <title>Little Things — a memory USB</title>
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Ctext y='14' font-size='14'%3E%E2%99%A1%3C/text%3E%3C/svg%3E" />
+    <link rel="stylesheet" href="styles.css" />
+    <script src="app.js" defer></script>
+  </head>
+  <body>
+    <header class="topbar">
+      <a class="brand" href="#" aria-label="Little Things home">
+        <span class="brand-mark" aria-hidden="true">♡</span>
+        <span>little things</span>
+      </a>
+      <div class="topbar-right">
+        <span class="saved-status" id="saved-status">Your keepsake, your space</span>
+        <button class="button button-dark button-small" id="share-button" type="button">
+          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M13.5 6.5 7 10l6.5 3.5M15 8a2 2 0 1 0 0-4 2 2 0 0 0 0 4ZM6 12a2 2 0 1 0 0-4 2 2 0 0 0 0 4Zm9 6a2 2 0 1 0 0-4 2 2 0 0 0 0 4Z" /></svg>
+          Share this
+        </button>
+      </div>
+    </header>
+
+    <main>
+      <section class="intro">
+        <div class="eyebrow"><span></span> A tiny corner of the internet, just for you two</div>
+        <h1>Some things are too good<br class="desktop-break" /> to leave in your camera roll.</h1>
+        <p>Collect the little moments, the songs, the “remember when?” — then gift them in a little virtual USB.</p>
+      </section>
+
+      <section class="workbench" aria-label="Your virtual memory USB">
+        <aside class="drive-panel">
+          <div class="drive-panel-top">
+            <div class="mini-label">YOUR KEEPSAKE</div>
+            <span class="live-indicator"><i></i> LINK-ONLY SHARING</span>
+          </div>
+          <div class="usb-art" aria-hidden="true">
+            <div class="usb-cable"></div>
+            <div class="usb-drive">
+              <div class="usb-cap"><span></span><span></span></div>
+              <div class="usb-body">
+                <span class="usb-heart">♡</span>
+                <span class="usb-label">OUR LITTLE<br />UNIVERSE</span>
+                <span class="usb-light"></span>
+              </div>
+            </div>
+          </div>
+          <div class="drive-copy">
+            <span class="drive-overline">ONE LITTLE USB</span>
+            <h2>A home for<br />your favorite days.</h2>
+            <p>Plug it in whenever you want to visit.</p>
+          </div>
+          <button class="button button-plug" id="plug-button" type="button">
+            <span class="plug-icon" aria-hidden="true">↗</span>
+            <span id="plug-button-label">Plug it in</span>
+            <span class="button-arrow" aria-hidden="true">→</span>
+          </button>
+          <div class="drive-footer">
+            <span><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 7V5a4 4 0 0 1 8 0v2m-9 0h10v7H3z" /></svg> Anyone with your link can view it</span>
+            <span class="memory-count" id="memory-count">3 little things inside</span>
+          </div>
+        </aside>
+
+        <section class="computer" id="computer" aria-label="Memory desktop">
+          <div class="monitor">
+            <div class="monitor-top">
+              <div class="window-dots" aria-hidden="true"><i></i><i></i><i></i></div>
+              <div class="window-title"><span class="tiny-heart">♡</span> our little universe</div>
+              <button class="monitor-menu-button" id="wallpaper-toggle" type="button" aria-label="Choose wallpaper" title="Change wallpaper">•••</button>
+              <div class="wallpaper-menu" id="wallpaper-menu" hidden>
+                <span>Pick a mood</span>
+                <div class="wallpaper-options">
+                  <button class="wallpaper-swatch blush" data-wallpaper="blush" aria-label="Blush wallpaper"></button>
+                  <button class="wallpaper-swatch dusk" data-wallpaper="dusk" aria-label="Dusk wallpaper"></button>
+                  <button class="wallpaper-swatch meadow" data-wallpaper="meadow" aria-label="Meadow wallpaper"></button>
+                  <button class="wallpaper-swatch sky" data-wallpaper="sky" aria-label="Sky wallpaper"></button>
+                </div>
+              </div>
+            </div>
+
+            <div class="desktop wallpaper-blush" id="desktop">
+              <div class="desktop-welcome">
+                <span class="welcome-sparkle">✳</span>
+                <p class="welcome-kicker">A LITTLE PLACE FOR US</p>
+                <h2 id="desktop-heading">All our little<br />favorite things.</h2>
+                <p class="welcome-caption">made with love, just for you <span>♡</span></p>
+              </div>
+              <div class="desktop-widgets">
+                <article class="sticky-note">
+                  <div class="note-top"><span>✳ a little note</span><button id="edit-note" type="button" aria-label="Edit note">•••</button></div>
+                  <p id="note-text">I hope whenever you miss me, you can come here and remember how loved you are.</p>
+                  <span class="note-signature" id="note-signature">always, me ♡</span>
+                </article>
+                <div class="memory-area">
+                  <div class="memory-heading">
+                    <div><span class="folder-icon">✿</span><span>Our memories</span><span class="memory-heading-count" id="memory-heading-count">03</span></div>
+                    <button class="add-memory-button" id="add-memory" type="button"><span>＋</span> Add a memory</button>
+                  </div>
+                  <div class="memory-grid" id="memory-grid"></div>
+                </div>
+              </div>
+              <div class="desktop-dock" aria-label="Keepsake shortcuts">
+                <span class="dock-icon photos" title="Photos">▧</span>
+                <span class="dock-icon videos" title="Videos">▷</span>
+                <span class="dock-icon songs" title="Songs">♫</span>
+                <span class="dock-divider"></span>
+                <span class="dock-caption">made of moments</span>
+              </div>
+              <div class="desktop-locked" id="desktop-locked">
+                <div class="lock-heart">♡</div>
+                <p>YOUR LITTLE UNIVERSE</p>
+                <h2>Ready to relive<br />the good stuff?</h2>
+                <span>Plug in your keepsake to open it</span>
+                <button id="locked-plug-button" type="button">Plug in the USB <span>→</span></button>
+              </div>
+            </div>
+            <div class="monitor-chin"><span class="chin-logo">little things</span><span class="chin-light"></span></div>
+          </div>
+          <div class="monitor-stand" aria-hidden="true"><span></span></div>
+          <div class="monitor-base" aria-hidden="true"></div>
+          <div class="computer-caption"><span>✧</span> a desktop made for the memories that matter <span>✧</span></div>
+        </section>
+      </section>
+      <footer class="page-footer">A love letter, in USB form <span>♡</span></footer>
+    </main>
+
+    <dialog class="memory-dialog" id="memory-dialog">
+      <form id="memory-form" method="dialog">
+        <div class="dialog-heading">
+          <div><span class="dialog-kicker" id="dialog-kicker">GROW YOUR LITTLE UNIVERSE</span><h2 id="dialog-title">Add a memory</h2></div>
+          <button class="dialog-close" id="dialog-close" type="button" aria-label="Close">×</button>
+        </div>
+        <label class="field-label" for="memory-type">WHAT ARE WE ADDING?</label>
+        <div class="type-picker" id="type-picker">
+          <button type="button" class="type-option selected" data-type="photo"><span>▧</span> Photo</button>
+          <button type="button" class="type-option" data-type="video"><span>▷</span> Video</button>
+          <button type="button" class="type-option" data-type="song"><span>♫</span> Song</button>
+        </div>
+        <label class="field-label" for="memory-title">A LITTLE TITLE</label>
+        <input id="memory-title" name="title" maxlength="60" placeholder="The day we got lost (and didn't mind)" required />
+        <label class="field-label" for="memory-url">LINK <span class="field-hint">photo, YouTube, or Spotify URL</span></label>
+        <input id="memory-url" name="url" type="url" placeholder="https://..." />
+        <label class="field-label" for="memory-description">WHY THIS ONE?</label>
+        <textarea id="memory-description" name="description" rows="2" maxlength="120" placeholder="The little story behind this moment..."></textarea>
+        <p class="form-hint">Links stay on your shared page. For private memories, use links only you trust.</p>
+        <div class="dialog-actions"><button class="button button-subtle" id="cancel-memory" type="button">Not now</button><button class="button button-dark" id="save-memory" type="submit">Add to our memories <span>♡</span></button></div>
+      </form>
+    </dialog>
+
+    <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  </body>
+</html>
