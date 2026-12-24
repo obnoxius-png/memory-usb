@@ -20,29 +20,53 @@ const starterMemories = [
 ];
 
 const wallpaperNames = ["blush", "dusk", "meadow", "sky"];
-const storageKey = "little-things-keepsake-v1";
-const state = {
-  memories: starterMemories.map((memory) => ({ ...memory })),
-  wallpaper: "blush",
-  note: "I hope whenever you miss me, you can come here and remember how loved you are.",
-  signature: "always, me ♡",
-  heading: "All our little favorite things.",
-};
-
+const memoryTypes = ["photo", "video", "song"];
+const storageKey = "little-things-keepsake-v2";
+const legacyStorageKey = "little-things-keepsake-v1";
+const kdfIterations = 310_000;
+const encoder = new TextEncoder();
+const decoder = new TextDecoder();
 const $ = (selector) => document.querySelector(selector);
+const state = makeDefaultState();
 const memoryGrid = $("#memory-grid");
-const dialog = $("#memory-dialog");
-const form = $("#memory-form");
+const memoryDialog = $("#memory-dialog");
+const memoryForm = $("#memory-form");
+const securityDialog = $("#security-dialog");
+const securityForm = $("#security-form");
 let selectedType = "photo";
 let editingNote = false;
 let toastTimer;
+let masterPassphrase = "";
+let gateMode = "create";
+let gateEnvelope = null;
+let pendingLegacyState = null;
+let saveQueue = Promise.resolve();
+let persistTimer;
+
+function makeDefaultState() {
+  return {
+    memories: starterMemories.map((memory) => ({ ...memory })),
+    wallpaper: "blush",
+    wallpaperColor: "#f0dce9",
+    usbColor: "#d99c94",
+    pageColor: "#e8e6ff",
+    noteColor: "#fff4bd",
+    garden: true,
+    motion: true,
+    desktopTitle: "our little universe",
+    usbLabel: "OUR LITTLE UNIVERSE",
+    note: "I hope whenever you miss me, you can come here and remember how loved you are.",
+    signature: "always, me ♡",
+    heading: "All our little favorite things.",
+  };
+}
 
 function showToast(message) {
   const toast = $("#toast");
   toast.textContent = message;
   toast.classList.add("visible");
   window.clearTimeout(toastTimer);
-  toastTimer = window.setTimeout(() => toast.classList.remove("visible"), 2800);
+  toastTimer = window.setTimeout(() => toast.classList.remove("visible"), 3200);
 }
 
 function escapeHtml(value) {
@@ -61,6 +85,42 @@ function isSafeHttpUrl(value) {
   } catch {
     return false;
   }
+}
+
+function normalizeState(value) {
+  if (!value || typeof value !== "object" || !Array.isArray(value.memories)) return null;
+  if (!value.memories.every((memory) =>
+    memory && memoryTypes.includes(memory.type) &&
+    typeof memory.title === "string" && typeof memory.description === "string" &&
+    typeof memory.url === "string")) return null;
+  if (typeof value.note !== "string") return null;
+
+  const defaults = makeDefaultState();
+  return {
+    ...defaults,
+    ...value,
+    memories: value.memories.map((memory) => ({
+      type: memory.type,
+      title: memory.title.slice(0, 120),
+      description: memory.description.slice(0, 500),
+      url: memory.url.slice(0, 4096),
+    })),
+    wallpaper: wallpaperNames.includes(value.wallpaper) || value.wallpaper === "custom" ? value.wallpaper : defaults.wallpaper,
+    wallpaperColor: isHexColor(value.wallpaperColor) ? value.wallpaperColor : defaults.wallpaperColor,
+    usbColor: isHexColor(value.usbColor) ? value.usbColor : defaults.usbColor,
+    pageColor: isHexColor(value.pageColor) ? value.pageColor : defaults.pageColor,
+    noteColor: isHexColor(value.noteColor) ? value.noteColor : defaults.noteColor,
+    garden: typeof value.garden === "boolean" ? value.garden : defaults.garden,
+    motion: typeof value.motion === "boolean" ? value.motion : defaults.motion,
+    desktopTitle: typeof value.desktopTitle === "string" ? value.desktopTitle.slice(0, 40) : defaults.desktopTitle,
+    usbLabel: typeof value.usbLabel === "string" ? value.usbLabel.slice(0, 28) : defaults.usbLabel,
+    signature: typeof value.signature === "string" ? value.signature.slice(0, 80) : defaults.signature,
+    heading: typeof value.heading === "string" ? value.heading.slice(0, 120) : defaults.heading,
+  };
+}
+
+function isHexColor(value) {
+  return typeof value === "string" && /^#[0-9a-f]{6}$/i.test(value);
 }
 
 function renderMemories() {
@@ -86,44 +146,225 @@ function renderMemories() {
   $("#note-text").textContent = state.note;
   $("#note-signature").textContent = state.signature;
   $("#desktop-heading").innerHTML = escapeHtml(state.heading).replace(/\n/g, "<br>");
-  $("#desktop").classList.remove(...wallpaperNames.map((name) => `wallpaper-${name}`));
-  $("#desktop").classList.add(`wallpaper-${wallpaperNames.includes(state.wallpaper) ? state.wallpaper : "blush"}`);
+  $("#window-title").textContent = state.desktopTitle;
+  $("#desktop-heading-input").value = state.heading;
+  $("#usb-label").textContent = state.usbLabel;
+  $("#desktop").classList.remove(...wallpaperNames.map((name) => `wallpaper-${name}`), "wallpaper-custom");
+  $("#desktop").style.removeProperty("--custom-wallpaper");
+  $("#desktop").classList.add(state.wallpaper === "custom" ? "wallpaper-custom" : `wallpaper-${state.wallpaper}`);
+  if (state.wallpaper === "custom") $("#desktop").style.setProperty("--custom-wallpaper", state.wallpaperColor);
+  $(".usb-body").style.setProperty("--usb-color", state.usbColor);
+  $(".sticky-note").style.setProperty("--note-color", state.noteColor);
+  document.body.style.setProperty("--page-color", state.pageColor);
+  document.body.classList.toggle("garden-hidden", !state.garden);
+  document.body.classList.toggle("still-garden", !state.motion);
+  $("#wallpaper-color").value = state.wallpaperColor;
+  $("#usb-color-picker").value = state.usbColor;
+  $("#page-color-picker").value = state.pageColor;
+  $("#note-color-picker").value = state.noteColor;
+  $("#desktop-title-input").value = state.desktopTitle;
+  $("#usb-label-input").value = state.usbLabel;
+  $("#garden-toggle").checked = state.garden;
+  $("#motion-toggle").checked = state.motion;
+}
+
+function encodeBase64Url(bytes) {
+  let binary = "";
+  for (let index = 0; index < bytes.length; index += 0x8000) {
+    binary += String.fromCharCode(...bytes.subarray(index, index + 0x8000));
+  }
+  return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+
+function decodeBase64Url(encoded) {
+  if (typeof encoded !== "string" || !/^[A-Za-z0-9_-]+$/.test(encoded)) throw new Error("Invalid encrypted data.");
+  const base64 = encoded.replace(/-/g, "+").replace(/_/g, "/");
+  const binary = atob(base64 + "=".repeat((4 - base64.length % 4) % 4));
+  return Uint8Array.from(binary, (character) => character.charCodeAt(0));
+}
+
+function isValidEnvelope(envelope) {
+  if (!envelope || envelope.version !== 1 || typeof envelope.salt !== "string" ||
+      typeof envelope.iv !== "string" || typeof envelope.ciphertext !== "string") return false;
+  try {
+    return decodeBase64Url(envelope.salt).length === 16 &&
+      decodeBase64Url(envelope.iv).length === 12 &&
+      decodeBase64Url(envelope.ciphertext).length >= 16;
+  } catch {
+    return false;
+  }
+}
+
+async function deriveKey(passphrase, salt) {
+  const material = await crypto.subtle.importKey(
+    "raw",
+    encoder.encode(passphrase),
+    "PBKDF2",
+    false,
+    ["deriveKey"],
+  );
+  return crypto.subtle.deriveKey(
+    { name: "PBKDF2", salt, iterations: kdfIterations, hash: "SHA-256" },
+    material,
+    { name: "AES-GCM", length: 256 },
+    false,
+    ["encrypt", "decrypt"],
+  );
+}
+
+async function encryptValue(value, passphrase) {
+  const salt = crypto.getRandomValues(new Uint8Array(16));
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const key = await deriveKey(passphrase, salt);
+  const ciphertext = await crypto.subtle.encrypt(
+    { name: "AES-GCM", iv },
+    key,
+    encoder.encode(JSON.stringify(value)),
+  );
+  return {
+    version: 1,
+    salt: encodeBase64Url(salt),
+    iv: encodeBase64Url(iv),
+    ciphertext: encodeBase64Url(new Uint8Array(ciphertext)),
+  };
+}
+
+async function decryptValue(envelope, passphrase) {
+  if (!isValidEnvelope(envelope)) throw new Error("Invalid encrypted data.");
+  const salt = decodeBase64Url(envelope.salt);
+  const iv = decodeBase64Url(envelope.iv);
+  const key = await deriveKey(passphrase, salt);
+  const plaintext = await crypto.subtle.decrypt(
+    { name: "AES-GCM", iv },
+    key,
+    decodeBase64Url(envelope.ciphertext),
+  );
+  return JSON.parse(decoder.decode(plaintext));
+}
+
+function readLocalEnvelope() {
+  try {
+    const saved = localStorage.getItem(storageKey);
+    if (!saved) return null;
+    const envelope = JSON.parse(saved);
+    return isValidEnvelope(envelope) ? envelope : null;
+  } catch (error) {
+    console.error("Could not read the encrypted keepsake saved in this browser.", error);
+    return null;
+  }
+}
+
+function readLegacyState() {
+  try {
+    const oldSaved = localStorage.getItem(legacyStorageKey);
+    return oldSaved ? normalizeState(JSON.parse(oldSaved)) : null;
+  } catch (error) {
+    console.error("Could not read the older local keepsake.", error);
+    return null;
+  }
+}
+
+function showSecurityGate(mode, envelope = null, message = "") {
+  gateMode = mode;
+  gateEnvelope = envelope;
+  const isCreate = mode === "create";
+  $("#security-title").textContent = isCreate ? "Create your private keepsake." : "This keepsake is private.";
+  $("#security-description").textContent = isCreate
+    ? pendingLegacyState
+      ? "We found your saved memories. Choose a passphrase to encrypt them on this device."
+      : "Choose a passphrase to encrypt your memories before you begin."
+    : mode === "shared"
+      ? "Enter the passphrase you received separately from this link."
+      : "Enter the passphrase you used to protect this browser's saved keepsake.";
+  $("#security-hint").textContent = isCreate
+    ? "Use at least 12 characters; a few unique words are even better. Share it separately from the link."
+    : "The passphrase never goes into the link. If it is lost, nobody can recover the memories.";
+  $("#security-submit").innerHTML = isCreate
+    ? "Create my encrypted keepsake <span>♡</span>"
+    : "Unlock our memories <span>♡</span>";
+  $("#security-passphrase").autocomplete = isCreate ? "new-password" : "current-password";
+  $("#confirm-label").hidden = !isCreate;
+  $("#security-confirm").hidden = !isCreate;
+  $("#security-confirm").required = isCreate;
+  $("#security-passphrase").value = "";
+  $("#security-confirm").value = "";
+  $("#security-error").textContent = message;
+  $("#lock-button").disabled = true;
+  $("#share-button").disabled = true;
+
+  const canEncrypt = Boolean(window.crypto && window.crypto.subtle);
+  $("#security-passphrase").disabled = !canEncrypt;
+  $("#security-confirm").disabled = !canEncrypt;
+  $("#security-submit").disabled = !canEncrypt || mode === "invalid";
+  if (!canEncrypt) {
+    $("#security-error").textContent = "Encryption needs a secure page (HTTPS or localhost).";
+  }
+  if (!securityDialog.open) securityDialog.showModal();
+  if (canEncrypt && mode !== "invalid") $("#security-passphrase").focus();
+}
+
+async function initialize() {
+  const localEnvelope = readLocalEnvelope();
+  if (location.hash.startsWith("#keepsake=")) {
+    try {
+      const token = location.hash.slice("#keepsake=".length);
+      const shared = JSON.parse(decoder.decode(decodeBase64Url(token)));
+      if (isValidEnvelope(shared)) {
+        const previouslyOpenedHere = localEnvelope?.sourceLink === location.hash;
+        showSecurityGate(localEnvelope && previouslyOpenedHere ? "local" : "shared", localEnvelope && previouslyOpenedHere ? localEnvelope : shared);
+        return;
+      }
+      showSecurityGate(
+        localEnvelope ? "local" : "invalid",
+        localEnvelope,
+        "This is an older, unencrypted link. It cannot be opened as a private keepsake. Create a new encrypted link from the saved original.",
+      );
+      return;
+    } catch {
+      showSecurityGate(
+        localEnvelope ? "local" : "invalid",
+        localEnvelope,
+        "This keepsake link is damaged or invalid. Ask the owner to create a new encrypted link.",
+      );
+      return;
+    }
+  }
+  if (localEnvelope) {
+    showSecurityGate("local", localEnvelope);
+    return;
+  }
+  pendingLegacyState = readLegacyState();
+  showSecurityGate("create");
+}
+
+function applyState(value) {
+  const normalized = normalizeState(value);
+  if (!normalized) throw new Error("Keepsake data is incomplete or invalid.");
+  Object.assign(state, normalized);
 }
 
 function persist() {
-  try {
-    localStorage.setItem(storageKey, JSON.stringify(state));
-    $("#saved-status").textContent = "Saved on this device";
-  } catch (error) {
-    $("#saved-status").textContent = "Could not save on this device";
-    showToast("Your browser could not save this keepsake locally.");
-    console.error("Could not save keepsake to local storage.", error);
-  }
+  if (!masterPassphrase) return Promise.resolve();
+  const passphrase = masterPassphrase;
+  const snapshot = { ...state, memories: state.memories.map((memory) => ({ ...memory })) };
+  $("#saved-status").textContent = "Encrypting and saving…";
+  saveQueue = saveQueue.then(async () => {
+    const envelope = await encryptValue(snapshot, passphrase);
+    if (location.hash.startsWith("#keepsake=")) envelope.sourceLink = location.hash;
+    localStorage.setItem(storageKey, JSON.stringify(envelope));
+    localStorage.removeItem(legacyStorageKey);
+    $("#saved-status").textContent = "Encrypted on this device";
+  }).catch((error) => {
+    $("#saved-status").textContent = "Could not save encrypted";
+    showToast("Could not save the encrypted keepsake on this device.");
+    console.error("Could not persist the encrypted keepsake.", error);
+  });
+  return saveQueue;
 }
 
-function restore() {
-  try {
-    if (location.hash.startsWith("#keepsake=")) {
-      const encoded = location.hash.slice("#keepsake=".length);
-      const bytes = Uint8Array.from(atob(encoded.replace(/-/g, "+").replace(/_/g, "/")), (character) => character.charCodeAt(0));
-      const shared = JSON.parse(new TextDecoder().decode(bytes));
-      if (shared && Array.isArray(shared.memories) && typeof shared.note === "string") {
-        Object.assign(state, shared);
-        $("#saved-status").textContent = "A little gift, shared with you";
-        return;
-      }
-    }
-    const saved = localStorage.getItem(storageKey);
-    if (saved) {
-      const parsed = JSON.parse(saved);
-      if (parsed && Array.isArray(parsed.memories) && typeof parsed.note === "string") {
-        Object.assign(state, parsed);
-      }
-    }
-  } catch (error) {
-    console.error("Could not restore the keepsake.", error);
-    showToast("This keepsake link could not be opened. Showing the example instead.");
-  }
+function schedulePersist() {
+  window.clearTimeout(persistTimer);
+  persistTimer = window.setTimeout(() => { void persist(); }, 400);
 }
 
 function openMemoryDialog(type = "photo") {
@@ -140,7 +381,7 @@ function openMemoryDialog(type = "photo") {
   $("#memory-description").value = "";
   $("#memory-description").placeholder = "The little story behind this moment...";
   setSelectedType(type);
-  dialog.showModal();
+  memoryDialog.showModal();
 }
 
 function openNoteDialog() {
@@ -155,7 +396,7 @@ function openNoteDialog() {
   $("#memory-description").value = state.note;
   $("#memory-description").placeholder = "Write something from the heart...";
   $("#save-memory").innerHTML = "Save your note <span>♡</span>";
-  dialog.showModal();
+  memoryDialog.showModal();
 }
 
 function setSelectedType(type) {
@@ -167,48 +408,115 @@ function setSelectedType(type) {
   $("#memory-url").placeholder = `Link to a ${labels[type]}`;
 }
 
-function shareKeepsake() {
+async function shareKeepsake() {
+  if (!masterPassphrase) {
+    showToast("Unlock the keepsake before sharing it.");
+    return;
+  }
+  const button = $("#share-button");
+  button.disabled = true;
   try {
-    const bytes = new TextEncoder().encode(JSON.stringify(state));
-    let binary = "";
-    bytes.forEach((byte) => { binary += String.fromCharCode(byte); });
-    const encoded = btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
-    const link = `${location.origin}${location.pathname}#keepsake=${encoded}`;
-    history.replaceState(null, "", link);
-    if (!navigator.clipboard?.writeText) {
-      showToast("Your link is ready in the address bar — copy it to share ♡");
+    window.clearTimeout(persistTimer);
+    await persist();
+    await saveQueue;
+    const envelope = await encryptValue(state, masterPassphrase);
+    const token = encodeBase64Url(encoder.encode(JSON.stringify(envelope)));
+    const link = `${location.origin}${location.pathname}#keepsake=${token}`;
+    if (link.length > 12_000) {
+      showToast("This link is too large to share. Remove some memories or use shorter links.");
       return;
     }
-    navigator.clipboard.writeText(link).then(() => {
-      showToast("Your keepsake link is copied — send it to your person ♡");
-    }).catch((error) => {
-      console.error("Could not copy keepsake link.", error);
-      showToast("Couldn't copy automatically. Copy the link from your browser's address bar.");
-    });
+    history.replaceState(null, "", link);
+    await persist();
+    if (!navigator.clipboard?.writeText) {
+      showToast("Encrypted link ready in the address bar. Send the passphrase separately.");
+      return;
+    }
+    await navigator.clipboard.writeText(link);
+    showToast("Encrypted link copied. Send the passphrase separately ♡");
   } catch (error) {
-    console.error("Could not create keepsake link.", error);
-    showToast("Couldn't create a share link. Try removing a large link and try again.");
+    console.error("Could not create or copy the encrypted keepsake link.", error);
+    showToast("Couldn't create the encrypted link. Please try again.");
+  } finally {
+    button.disabled = false;
   }
 }
 
-function connectUsb() {
-  const computer = $("#computer");
-  if (computer.classList.contains("is-connected")) return;
-  computer.classList.add("is-connecting");
-  $("#plug-button-label").textContent = "Connected";
-  window.setTimeout(() => {
-    computer.classList.remove("is-connecting");
-    computer.classList.add("is-connected");
-  }, 800);
+async function handleSecuritySubmit(event) {
+  event.preventDefault();
+  const button = $("#security-submit");
+  const passphrase = $("#security-passphrase").value;
+  $("#security-error").textContent = "";
+  if (gateMode === "create" && passphrase !== $("#security-confirm").value) {
+    $("#security-error").textContent = "Those passphrases don't match. Please type them again.";
+    $("#security-confirm").focus();
+    return;
+  }
+
+  button.disabled = true;
+  button.textContent = gateMode === "create" ? "Creating your key…" : "Unlocking…";
+  try {
+    if (gateMode === "create") {
+      if (pendingLegacyState) applyState(pendingLegacyState);
+      masterPassphrase = passphrase;
+      pendingLegacyState = null;
+    } else {
+      const decrypted = await decryptValue(gateEnvelope, passphrase);
+      applyState(decrypted);
+      masterPassphrase = passphrase;
+    }
+    securityDialog.close();
+    $("#security-passphrase").value = "";
+    $("#security-confirm").value = "";
+    $("#lock-button").disabled = false;
+    $("#share-button").disabled = false;
+    $("#saved-status").textContent = gateMode === "shared" ? "Opened with your passphrase" : "Keepsake unlocked";
+    renderMemories();
+    await persist();
+  } catch {
+    $("#security-error").textContent = gateMode === "create"
+      ? "Could not create the encryption key. Please try again."
+      : "That passphrase didn't unlock this keepsake. Check it and try again.";
+  } finally {
+    button.disabled = false;
+    button.innerHTML = gateMode === "create"
+      ? "Create my encrypted keepsake <span>♡</span>"
+      : "Unlock our memories <span>♡</span>";
+  }
+}
+
+async function lockKeepsake() {
+  window.clearTimeout(persistTimer);
+  await persist();
+  await saveQueue;
+  masterPassphrase = "";
+  Object.assign(state, makeDefaultState());
+  renderMemories();
+  const envelope = readLocalEnvelope();
+  showSecurityGate(envelope ? "local" : "create", envelope);
+}
+
+function applyWallpaper() {
+  $("#desktop").classList.remove(...wallpaperNames.map((name) => `wallpaper-${name}`), "wallpaper-custom");
+  $("#desktop").style.removeProperty("--custom-wallpaper");
+  if (state.wallpaper === "custom") {
+    $("#desktop").classList.add("wallpaper-custom");
+    $("#desktop").style.setProperty("--custom-wallpaper", state.wallpaperColor);
+  } else {
+    $("#desktop").classList.add(`wallpaper-${state.wallpaper}`);
+  }
 }
 
 $("#plug-button").addEventListener("click", connectUsb);
 $("#locked-plug-button").addEventListener("click", connectUsb);
-$("#share-button").addEventListener("click", shareKeepsake);
+$("#share-button").addEventListener("click", () => { void shareKeepsake(); });
+$("#lock-button").addEventListener("click", () => { void lockKeepsake(); });
 $("#add-memory").addEventListener("click", () => openMemoryDialog());
 $("#edit-note").addEventListener("click", openNoteDialog);
-$("#dialog-close").addEventListener("click", () => dialog.close());
-$("#cancel-memory").addEventListener("click", () => dialog.close());
+$("#dialog-close").addEventListener("click", () => memoryDialog.close());
+$("#cancel-memory").addEventListener("click", () => memoryDialog.close());
+securityForm.addEventListener("submit", (event) => { void handleSecuritySubmit(event); });
+securityDialog.addEventListener("cancel", (event) => event.preventDefault());
 
 document.querySelectorAll(".type-option").forEach((button) => {
   button.addEventListener("click", () => setSelectedType(button.dataset.type));
@@ -222,10 +530,56 @@ $("#wallpaper-toggle").addEventListener("click", () => {
 document.querySelectorAll(".wallpaper-swatch").forEach((button) => {
   button.addEventListener("click", () => {
     state.wallpaper = button.dataset.wallpaper;
-    renderMemories();
+    applyWallpaper();
     persist();
-    $("#wallpaper-menu").hidden = true;
   });
+});
+
+$("#wallpaper-color").addEventListener("input", (event) => {
+  state.wallpaper = "custom";
+  state.wallpaperColor = event.target.value;
+  applyWallpaper();
+  schedulePersist();
+});
+$("#usb-color-picker").addEventListener("input", (event) => {
+  state.usbColor = event.target.value;
+  $(".usb-body").style.setProperty("--usb-color", state.usbColor);
+  schedulePersist();
+});
+$("#page-color-picker").addEventListener("input", (event) => {
+  state.pageColor = event.target.value;
+  document.body.style.setProperty("--page-color", state.pageColor);
+  schedulePersist();
+});
+$("#note-color-picker").addEventListener("input", (event) => {
+  state.noteColor = event.target.value;
+  $(".sticky-note").style.setProperty("--note-color", state.noteColor);
+  schedulePersist();
+});
+$("#desktop-title-input").addEventListener("input", (event) => {
+  state.desktopTitle = event.target.value.slice(0, 40);
+  $("#window-title").textContent = state.desktopTitle;
+  schedulePersist();
+});
+$("#desktop-heading-input").addEventListener("input", (event) => {
+  state.heading = event.target.value.slice(0, 120);
+  $("#desktop-heading").textContent = state.heading;
+  schedulePersist();
+});
+$("#usb-label-input").addEventListener("input", (event) => {
+  state.usbLabel = event.target.value.slice(0, 28);
+  $("#usb-label").textContent = state.usbLabel;
+  schedulePersist();
+});
+$("#garden-toggle").addEventListener("change", (event) => {
+  state.garden = event.target.checked;
+  document.body.classList.toggle("garden-hidden", !state.garden);
+  persist();
+});
+$("#motion-toggle").addEventListener("change", (event) => {
+  state.motion = event.target.checked;
+  document.body.classList.toggle("still-garden", !state.motion);
+  persist();
 });
 
 document.addEventListener("click", (event) => {
@@ -256,7 +610,7 @@ memoryGrid.addEventListener("keydown", (event) => {
   }
 });
 
-form.addEventListener("submit", (event) => {
+memoryForm.addEventListener("submit", (event) => {
   event.preventDefault();
   const title = $("#memory-title").value.trim();
   const description = $("#memory-description").value.trim();
@@ -273,10 +627,23 @@ form.addEventListener("submit", (event) => {
     state.memories.unshift({ type: selectedType, title, description, url });
   }
   renderMemories();
-  persist();
-  dialog.close();
+  void persist();
+  memoryDialog.close();
   showToast(editingNote ? "Your little note is tucked in ♡" : "A new memory, saved with love ♡");
 });
 
-restore();
+function connectUsb() {
+  const computer = $("#computer");
+  if (computer.classList.contains("is-connected")) return;
+  computer.classList.add("is-connecting");
+  $("#plug-button-label").textContent = "Connected";
+  window.setTimeout(() => {
+    computer.classList.remove("is-connecting");
+    computer.classList.add("is-connected");
+  }, 800);
+}
+
+$("#lock-button").disabled = true;
+$("#share-button").disabled = true;
 renderMemories();
+void initialize();

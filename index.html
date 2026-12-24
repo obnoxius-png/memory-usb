@@ -3,7 +3,8 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#f8f5f0" />
+    <meta name="theme-color" content="#e8e6ff" />
+    <meta name="referrer" content="no-referrer" />
     <meta
       name="description"
       content="A little digital keepsake for the moments you never want to lose."
@@ -14,13 +15,35 @@
     <script src="app.js" defer></script>
   </head>
   <body>
+    <div class="garden-background" aria-hidden="true">
+      <div class="garden-hill"></div>
+      <div class="grass grass-back"></div>
+      <div class="grass grass-front"></div>
+      <svg class="garden-cat cat-one" viewBox="0 0 80 58">
+        <path class="cat-tail" d="M61 39c17-1 16-20 8-21-5-1-7 4-4 6" />
+        <path d="M17 36 20 18l12 10h17l12-10 3 18c1 10-8 16-24 16S16 46 17 36Z" />
+        <path class="cat-face" d="M28 37h3m17 0h3M37 42q3 3 6 0" />
+        <path class="cat-bow" d="m36 27-6-5 1 8 5-1m3-2 6-5-1 8-5-1" />
+      </svg>
+      <svg class="garden-cat cat-two" viewBox="0 0 80 58">
+        <path class="cat-tail" d="M61 39c17-1 16-20 8-21-5-1-7 4-4 6" />
+        <path d="M17 36 20 18l12 10h17l12-10 3 18c1 10-8 16-24 16S16 46 17 36Z" />
+        <path class="cat-face" d="M28 37h3m17 0h3M37 42q3 3 6 0" />
+      </svg>
+      <span class="garden-flower flower-one">✿</span>
+      <span class="garden-flower flower-two">✿</span>
+      <span class="garden-flower flower-three">✿</span>
+      <span class="firefly firefly-one"></span>
+      <span class="firefly firefly-two"></span>
+    </div>
     <header class="topbar">
       <a class="brand" href="#" aria-label="Little Things home">
         <span class="brand-mark" aria-hidden="true">♡</span>
-        <span>little things</span>
+        <span>little things.exe</span>
       </a>
       <div class="topbar-right">
         <span class="saved-status" id="saved-status">Your keepsake, your space</span>
+        <button class="button button-lock button-small" id="lock-button" type="button" title="Lock this keepsake">Lock</button>
         <button class="button button-dark button-small" id="share-button" type="button">
           <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M13.5 6.5 7 10l6.5 3.5M15 8a2 2 0 1 0 0-4 2 2 0 0 0 0 4ZM6 12a2 2 0 1 0 0-4 2 2 0 0 0 0 4Zm9 6a2 2 0 1 0 0-4 2 2 0 0 0 0 4Z" /></svg>
           Share this
@@ -39,7 +62,7 @@
         <aside class="drive-panel">
           <div class="drive-panel-top">
             <div class="mini-label">YOUR KEEPSAKE</div>
-            <span class="live-indicator"><i></i> LINK-ONLY SHARING</span>
+            <span class="live-indicator"><i></i> PASSPHRASE-LOCKED</span>
           </div>
           <div class="usb-art" aria-hidden="true">
             <div class="usb-cable"></div>
@@ -47,7 +70,7 @@
               <div class="usb-cap"><span></span><span></span></div>
               <div class="usb-body">
                 <span class="usb-heart">♡</span>
-                <span class="usb-label">OUR LITTLE<br />UNIVERSE</span>
+                <span class="usb-label" id="usb-label">OUR LITTLE UNIVERSE</span>
                 <span class="usb-light"></span>
               </div>
             </div>
@@ -63,7 +86,7 @@
             <span class="button-arrow" aria-hidden="true">→</span>
           </button>
           <div class="drive-footer">
-            <span><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 7V5a4 4 0 0 1 8 0v2m-9 0h10v7H3z" /></svg> Anyone with your link can view it</span>
+            <span><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 7V5a4 4 0 0 1 8 0v2m-9 0h10v7H3z" /></svg> Link alone can't unlock it</span>
             <span class="memory-count" id="memory-count">3 little things inside</span>
           </div>
         </aside>
@@ -72,16 +95,26 @@
           <div class="monitor">
             <div class="monitor-top">
               <div class="window-dots" aria-hidden="true"><i></i><i></i><i></i></div>
-              <div class="window-title"><span class="tiny-heart">♡</span> our little universe</div>
+              <div class="window-title"><span class="tiny-heart">♡</span> <span id="window-title">our little universe</span></div>
               <button class="monitor-menu-button" id="wallpaper-toggle" type="button" aria-label="Choose wallpaper" title="Change wallpaper">•••</button>
               <div class="wallpaper-menu" id="wallpaper-menu" hidden>
-                <span>Pick a mood</span>
+                <span class="customize-kicker">MAKE THIS DESKTOP YOURS</span>
+                <span>Wallpaper mood</span>
                 <div class="wallpaper-options">
                   <button class="wallpaper-swatch blush" data-wallpaper="blush" aria-label="Blush wallpaper"></button>
                   <button class="wallpaper-swatch dusk" data-wallpaper="dusk" aria-label="Dusk wallpaper"></button>
                   <button class="wallpaper-swatch meadow" data-wallpaper="meadow" aria-label="Meadow wallpaper"></button>
                   <button class="wallpaper-swatch sky" data-wallpaper="sky" aria-label="Sky wallpaper"></button>
                 </div>
+                <label class="color-setting" for="wallpaper-color">Screen color <input id="wallpaper-color" type="color" value="#f0dce9" /></label>
+                <label class="color-setting" for="usb-color-picker">USB shell <input id="usb-color-picker" type="color" value="#d99c94" /></label>
+                <label class="color-setting" for="page-color-picker">Page color <input id="page-color-picker" type="color" value="#e8e6ff" /></label>
+                <label class="color-setting" for="note-color-picker">Sticky note <input id="note-color-picker" type="color" value="#fff4bd" /></label>
+                <label class="customize-field" for="desktop-title-input">Desktop title <input id="desktop-title-input" maxlength="40" value="our little universe" /></label>
+                <label class="customize-field" for="desktop-heading-input">Screen greeting <input id="desktop-heading-input" maxlength="120" value="All our little favorite things." /></label>
+                <label class="customize-field" for="usb-label-input">USB label <input id="usb-label-input" maxlength="28" value="OUR LITTLE UNIVERSE" /></label>
+                <label class="garden-toggle" for="garden-toggle"><input id="garden-toggle" type="checkbox" checked /> Cat garden</label>
+                <label class="garden-toggle" for="motion-toggle"><input id="motion-toggle" type="checkbox" checked /> Gentle animations</label>
               </div>
             </div>
 
@@ -149,8 +182,24 @@
         <input id="memory-url" name="url" type="url" placeholder="https://..." />
         <label class="field-label" for="memory-description">WHY THIS ONE?</label>
         <textarea id="memory-description" name="description" rows="2" maxlength="120" placeholder="The little story behind this moment..."></textarea>
-        <p class="form-hint">Links stay on your shared page. For private memories, use links only you trust.</p>
+        <p class="form-hint">Memory details are encrypted. Linked photos and media still come from their original websites.</p>
         <div class="dialog-actions"><button class="button button-subtle" id="cancel-memory" type="button">Not now</button><button class="button button-dark" id="save-memory" type="submit">Add to our memories <span>♡</span></button></div>
+      </form>
+    </dialog>
+
+    <dialog class="security-dialog" id="security-dialog">
+      <form id="security-form" method="dialog">
+        <div class="security-sticker">♡</div>
+        <span class="dialog-kicker" id="security-kicker">LOCKED WITH LOVE</span>
+        <h2 id="security-title">This keepsake is private.</h2>
+        <p id="security-description">Use your shared passphrase to unlock your memories.</p>
+        <label class="field-label" for="security-passphrase">SHARED PASSPHRASE</label>
+        <input id="security-passphrase" type="password" minlength="12" autocomplete="current-password" required />
+        <label class="field-label" id="confirm-label" for="security-confirm" hidden>TYPE IT AGAIN TO CONFIRM</label>
+        <input id="security-confirm" type="password" minlength="12" autocomplete="new-password" hidden />
+        <p class="security-error" id="security-error" role="alert"></p>
+        <p class="security-hint" id="security-hint">Ask your person for the passphrase. The link alone can't open these memories.</p>
+        <button class="button button-dark security-submit" id="security-submit" type="submit">Unlock our memories <span>♡</span></button>
       </form>
     </dialog>
 
