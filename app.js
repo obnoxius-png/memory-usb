@@ -21,9 +21,9 @@ const starterMemories = [
 
 const wallpaperNames = ["blush", "dusk", "meadow", "sky"];
 const memoryTypes = ["photo", "video", "song"];
-const storageKey = "little-things-keepsake-v2";
+const storageKey = "little-things-keepsake-v3";
+const previousStorageKey = "little-things-keepsake-v2";
 const legacyStorageKey = "little-things-keepsake-v1";
-const kdfIterations = 310_000;
 const maxImageInputBytes = 12 * 1024 * 1024;
 const maxImageDataBytes = 512 * 1024;
 const maxImageDataLength = 720_000;
@@ -35,15 +35,9 @@ const memoryGrid = $("#memory-grid");
 const memoryDialog = $("#memory-dialog");
 const imageViewerDialog = $("#image-viewer-dialog");
 const memoryForm = $("#memory-form");
-const securityDialog = $("#security-dialog");
-const securityForm = $("#security-form");
 let selectedType = "photo";
 let editingNote = false;
 let toastTimer;
-let masterPassphrase = "";
-let gateMode = "create";
-let gateEnvelope = null;
-let pendingLegacyState = null;
 let saveQueue = Promise.resolve();
 let persistTimer;
 
@@ -186,164 +180,54 @@ function encodeBase64Url(bytes) {
 }
 
 function decodeBase64Url(encoded) {
-  if (typeof encoded !== "string" || !/^[A-Za-z0-9_-]+$/.test(encoded)) throw new Error("Invalid encrypted data.");
+  if (typeof encoded !== "string" || !/^[A-Za-z0-9_-]+$/.test(encoded)) throw new Error("Invalid keepsake data.");
   const base64 = encoded.replace(/-/g, "+").replace(/_/g, "/");
   const binary = atob(base64 + "=".repeat((4 - base64.length % 4) % 4));
   return Uint8Array.from(binary, (character) => character.charCodeAt(0));
 }
 
-function isValidEnvelope(envelope) {
-  if (!envelope || envelope.version !== 1 || typeof envelope.salt !== "string" ||
-      typeof envelope.iv !== "string" || typeof envelope.ciphertext !== "string") return false;
+function readLocalState() {
   try {
-    return decodeBase64Url(envelope.salt).length === 16 &&
-      decodeBase64Url(envelope.iv).length === 12 &&
-      decodeBase64Url(envelope.ciphertext).length >= 16;
-  } catch {
-    return false;
-  }
-}
-
-async function deriveKey(passphrase, salt) {
-  const material = await crypto.subtle.importKey(
-    "raw",
-    encoder.encode(passphrase),
-    "PBKDF2",
-    false,
-    ["deriveKey"],
-  );
-  return crypto.subtle.deriveKey(
-    { name: "PBKDF2", salt, iterations: kdfIterations, hash: "SHA-256" },
-    material,
-    { name: "AES-GCM", length: 256 },
-    false,
-    ["encrypt", "decrypt"],
-  );
-}
-
-async function encryptValue(value, passphrase) {
-  const salt = crypto.getRandomValues(new Uint8Array(16));
-  const iv = crypto.getRandomValues(new Uint8Array(12));
-  const key = await deriveKey(passphrase, salt);
-  const ciphertext = await crypto.subtle.encrypt(
-    { name: "AES-GCM", iv },
-    key,
-    encoder.encode(JSON.stringify(value)),
-  );
-  return {
-    version: 1,
-    salt: encodeBase64Url(salt),
-    iv: encodeBase64Url(iv),
-    ciphertext: encodeBase64Url(new Uint8Array(ciphertext)),
-  };
-}
-
-async function decryptValue(envelope, passphrase) {
-  if (!isValidEnvelope(envelope)) throw new Error("Invalid encrypted data.");
-  const salt = decodeBase64Url(envelope.salt);
-  const iv = decodeBase64Url(envelope.iv);
-  const key = await deriveKey(passphrase, salt);
-  const plaintext = await crypto.subtle.decrypt(
-    { name: "AES-GCM", iv },
-    key,
-    decodeBase64Url(envelope.ciphertext),
-  );
-  return JSON.parse(decoder.decode(plaintext));
-}
-
-function readLocalEnvelope() {
-  try {
-    const saved = localStorage.getItem(storageKey);
-    if (!saved) return null;
-    const envelope = JSON.parse(saved);
-    return isValidEnvelope(envelope) ? envelope : null;
+    for (const key of [storageKey, legacyStorageKey]) {
+      const saved = localStorage.getItem(key);
+      if (!saved) continue;
+      const normalized = normalizeState(JSON.parse(saved));
+      if (normalized) return { state: normalized, needsMigration: key !== storageKey };
+    }
+    return null;
   } catch (error) {
-    console.error("Could not read the encrypted keepsake saved in this browser.", error);
+    console.error("Could not read the keepsake saved in this browser.", error);
     return null;
   }
-}
-
-function readLegacyState() {
-  try {
-    const oldSaved = localStorage.getItem(legacyStorageKey);
-    return oldSaved ? normalizeState(JSON.parse(oldSaved)) : null;
-  } catch (error) {
-    console.error("Could not read the older local keepsake.", error);
-    return null;
-  }
-}
-
-function showSecurityGate(mode, envelope = null, message = "") {
-  gateMode = mode;
-  gateEnvelope = envelope;
-  const isCreate = mode === "create";
-  $("#security-title").textContent = isCreate ? "Create your private keepsake." : "This keepsake is private.";
-  $("#security-description").textContent = isCreate
-    ? pendingLegacyState
-      ? "We found your saved memories. Choose a passphrase to encrypt them on this device."
-      : "Choose a passphrase to encrypt your memories before you begin."
-    : mode === "shared"
-      ? "Enter the passphrase you received separately from this link."
-      : "Enter the passphrase you used to protect this browser's saved keepsake.";
-  $("#security-hint").textContent = isCreate
-    ? "Use at least 12 characters; a few unique words are even better. Share it separately from the link."
-    : "The passphrase never goes into the link. If it is lost, nobody can recover the memories.";
-  $("#security-submit").innerHTML = isCreate
-    ? "Create my encrypted keepsake <span>♡</span>"
-    : "Unlock our memories <span>♡</span>";
-  $("#security-passphrase").autocomplete = isCreate ? "new-password" : "current-password";
-  $("#confirm-label").hidden = !isCreate;
-  $("#security-confirm").hidden = !isCreate;
-  $("#security-confirm").required = isCreate;
-  $("#security-passphrase").value = "";
-  $("#security-confirm").value = "";
-  $("#security-error").textContent = message;
-  $("#lock-button").disabled = true;
-  $("#share-button").disabled = true;
-
-  const canEncrypt = Boolean(window.crypto && window.crypto.subtle);
-  $("#security-passphrase").disabled = !canEncrypt;
-  $("#security-confirm").disabled = !canEncrypt;
-  $("#security-submit").disabled = !canEncrypt || mode === "invalid";
-  if (!canEncrypt) {
-    $("#security-error").textContent = "Encryption needs a secure page (HTTPS or localhost).";
-  }
-  if (!securityDialog.open) securityDialog.showModal();
-  if (canEncrypt && mode !== "invalid") $("#security-passphrase").focus();
 }
 
 async function initialize() {
-  const localEnvelope = readLocalEnvelope();
   if (location.hash.startsWith("#keepsake=")) {
     try {
       const token = location.hash.slice("#keepsake=".length);
-      const shared = JSON.parse(decoder.decode(decodeBase64Url(token)));
-      if (isValidEnvelope(shared)) {
-        const previouslyOpenedHere = localEnvelope?.sourceLink === location.hash;
-        showSecurityGate(localEnvelope && previouslyOpenedHere ? "local" : "shared", localEnvelope && previouslyOpenedHere ? localEnvelope : shared);
-        return;
-      }
-      showSecurityGate(
-        localEnvelope ? "local" : "invalid",
-        localEnvelope,
-        "This is an older, unencrypted link. It cannot be opened as a private keepsake. Create a new encrypted link from the saved original.",
-      );
-      return;
-    } catch {
-      showSecurityGate(
-        localEnvelope ? "local" : "invalid",
-        localEnvelope,
-        "This keepsake link is damaged or invalid. Ask the owner to create a new encrypted link.",
-      );
-      return;
+      const shared = normalizeState(JSON.parse(decoder.decode(decodeBase64Url(token))));
+      if (!shared) throw new Error("The shared keepsake data is incomplete or invalid.");
+      applyState(shared);
+      $("#saved-status").textContent = "Shared keepsake loaded";
+      renderMemories();
+      void persist();
+    } catch (error) {
+      console.error("Could not open the shared keepsake.", error);
+      showToast("This keepsake link is damaged or invalid.");
     }
-  }
-  if (localEnvelope) {
-    showSecurityGate("local", localEnvelope);
     return;
   }
-  pendingLegacyState = readLegacyState();
-  showSecurityGate("create");
+
+  const saved = readLocalState();
+  if (saved) {
+    applyState(saved.state);
+    $("#saved-status").textContent = "Saved in this browser";
+    renderMemories();
+    if (saved.needsMigration) void persist();
+  } else if (localStorage.getItem(previousStorageKey)) {
+    $("#saved-status").textContent = "Older password-protected save found";
+    showToast("This older keepsake is password-protected and can't be opened without its password.");
+  }
 }
 
 function applyState(value) {
@@ -353,20 +237,16 @@ function applyState(value) {
 }
 
 function persist() {
-  if (!masterPassphrase) return Promise.resolve();
-  const passphrase = masterPassphrase;
   const snapshot = { ...state, memories: state.memories.map((memory) => ({ ...memory })) };
-  $("#saved-status").textContent = "Encrypting and saving…";
+  $("#saved-status").textContent = "Saving…";
   saveQueue = saveQueue.then(async () => {
-    const envelope = await encryptValue(snapshot, passphrase);
-    if (location.hash.startsWith("#keepsake=")) envelope.sourceLink = location.hash;
-    localStorage.setItem(storageKey, JSON.stringify(envelope));
+    localStorage.setItem(storageKey, JSON.stringify(snapshot));
     localStorage.removeItem(legacyStorageKey);
-    $("#saved-status").textContent = "Encrypted on this device";
+    $("#saved-status").textContent = "Saved in this browser";
   }).catch((error) => {
-    $("#saved-status").textContent = "Could not save encrypted";
-    showToast("Could not save the encrypted keepsake on this device.");
-    console.error("Could not persist the encrypted keepsake.", error);
+    $("#saved-status").textContent = "Could not save";
+    showToast("Could not save the keepsake on this device.");
+    console.error("Could not persist the keepsake.", error);
   });
   return saveQueue;
 }
@@ -468,18 +348,13 @@ async function optimizeImage(file) {
 }
 
 async function shareKeepsake() {
-  if (!masterPassphrase) {
-    showToast("Unlock the keepsake before sharing it.");
-    return;
-  }
   const button = $("#share-button");
   button.disabled = true;
   try {
     window.clearTimeout(persistTimer);
     await persist();
     await saveQueue;
-    const envelope = await encryptValue(state, masterPassphrase);
-    const token = encodeBase64Url(encoder.encode(JSON.stringify(envelope)));
+    const token = encodeBase64Url(encoder.encode(JSON.stringify(state)));
     const link = `${location.origin}${location.pathname}#keepsake=${token}`;
     if (link.length > 12_000) {
       showToast(state.memories.some((memory) => memory.imageData)
@@ -488,73 +363,18 @@ async function shareKeepsake() {
       return;
     }
     history.replaceState(null, "", link);
-    await persist();
     if (!navigator.clipboard?.writeText) {
-      showToast("Encrypted link ready in the address bar. Send the passphrase separately.");
+      showToast("Share link ready in the address bar.");
       return;
     }
     await navigator.clipboard.writeText(link);
-    showToast("Encrypted link copied. Send the passphrase separately ♡");
+    showToast("Share link copied ♡");
   } catch (error) {
-    console.error("Could not create or copy the encrypted keepsake link.", error);
-    showToast("Couldn't create the encrypted link. Please try again.");
+    console.error("Could not create or copy the keepsake link.", error);
+    showToast("Couldn't create the share link. Please try again.");
   } finally {
     button.disabled = false;
   }
-}
-
-async function handleSecuritySubmit(event) {
-  event.preventDefault();
-  const button = $("#security-submit");
-  const passphrase = $("#security-passphrase").value;
-  $("#security-error").textContent = "";
-  if (gateMode === "create" && passphrase !== $("#security-confirm").value) {
-    $("#security-error").textContent = "Those passphrases don't match. Please type them again.";
-    $("#security-confirm").focus();
-    return;
-  }
-
-  button.disabled = true;
-  button.textContent = gateMode === "create" ? "Creating your key…" : "Unlocking…";
-  try {
-    if (gateMode === "create") {
-      if (pendingLegacyState) applyState(pendingLegacyState);
-      masterPassphrase = passphrase;
-      pendingLegacyState = null;
-    } else {
-      const decrypted = await decryptValue(gateEnvelope, passphrase);
-      applyState(decrypted);
-      masterPassphrase = passphrase;
-    }
-    securityDialog.close();
-    $("#security-passphrase").value = "";
-    $("#security-confirm").value = "";
-    $("#lock-button").disabled = false;
-    $("#share-button").disabled = false;
-    $("#saved-status").textContent = gateMode === "shared" ? "Opened with your passphrase" : "Keepsake unlocked";
-    renderMemories();
-    await persist();
-  } catch {
-    $("#security-error").textContent = gateMode === "create"
-      ? "Could not create the encryption key. Please try again."
-      : "That passphrase didn't unlock this keepsake. Check it and try again.";
-  } finally {
-    button.disabled = false;
-    button.innerHTML = gateMode === "create"
-      ? "Create my encrypted keepsake <span>♡</span>"
-      : "Unlock our memories <span>♡</span>";
-  }
-}
-
-async function lockKeepsake() {
-  window.clearTimeout(persistTimer);
-  await persist();
-  await saveQueue;
-  masterPassphrase = "";
-  Object.assign(state, makeDefaultState());
-  renderMemories();
-  const envelope = readLocalEnvelope();
-  showSecurityGate(envelope ? "local" : "create", envelope);
 }
 
 function applyWallpaper() {
@@ -571,14 +391,10 @@ function applyWallpaper() {
 $("#plug-button").addEventListener("click", connectUsb);
 $("#locked-plug-button").addEventListener("click", connectUsb);
 $("#share-button").addEventListener("click", () => { void shareKeepsake(); });
-$("#lock-button").addEventListener("click", () => { void lockKeepsake(); });
 $("#add-memory").addEventListener("click", () => openMemoryDialog());
 $("#edit-note").addEventListener("click", openNoteDialog);
 $("#dialog-close").addEventListener("click", () => memoryDialog.close());
 $("#cancel-memory").addEventListener("click", () => memoryDialog.close());
-securityForm.addEventListener("submit", (event) => { void handleSecuritySubmit(event); });
-securityDialog.addEventListener("cancel", (event) => event.preventDefault());
-
 document.querySelectorAll(".type-option").forEach((button) => {
   button.addEventListener("click", () => setSelectedType(button.dataset.type));
 });
@@ -738,7 +554,5 @@ function connectUsb() {
   }, 800);
 }
 
-$("#lock-button").disabled = true;
-$("#share-button").disabled = true;
 renderMemories();
 void initialize();

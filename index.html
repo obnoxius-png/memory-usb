@@ -43,7 +43,6 @@
       </a>
       <div class="topbar-right">
         <span class="saved-status" id="saved-status">Your keepsake, your space</span>
-        <button class="button button-lock button-small" id="lock-button" type="button" title="Lock this keepsake">Lock</button>
         <button class="button button-dark button-small" id="share-button" type="button">
           <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M13.5 6.5 7 10l6.5 3.5M15 8a2 2 0 1 0 0-4 2 2 0 0 0 0 4ZM6 12a2 2 0 1 0 0-4 2 2 0 0 0 0 4Zm9 6a2 2 0 1 0 0-4 2 2 0 0 0 0 4Z" /></svg>
           Share this
@@ -62,7 +61,7 @@
         <aside class="drive-panel">
           <div class="drive-panel-top">
             <div class="mini-label">YOUR KEEPSAKE</div>
-            <span class="live-indicator"><i></i> PASSPHRASE-LOCKED</span>
+            <span class="live-indicator"><i></i> READY TO VISIT</span>
           </div>
           <div class="usb-art" aria-hidden="true">
             <div class="usb-cable"></div>
@@ -86,7 +85,7 @@
             <span class="button-arrow" aria-hidden="true">→</span>
           </button>
           <div class="drive-footer">
-            <span><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 7V5a4 4 0 0 1 8 0v2m-9 0h10v7H3z" /></svg> Link alone can't unlock it</span>
+            <span><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 13s-5-3.2-5-7a3 3 0 0 1 5-2 3 3 0 0 1 5 2c0 3.8-5 7-5 7Z" /></svg> Your memories are ready</span>
             <span class="memory-count" id="memory-count">3 little things inside</span>
           </div>
         </aside>
@@ -181,13 +180,13 @@
         <div id="photo-upload-field">
           <label class="field-label" for="memory-file">UPLOAD A PHOTO <span class="field-hint">choose from your device</span></label>
           <input id="memory-file" name="photo" type="file" accept="image/*" aria-describedby="photo-upload-hint" />
-          <p class="form-hint" id="photo-upload-hint">Images up to 12 MB are resized to 512 KB and encrypted in this browser. For shareable keepsakes, use a photo link.</p>
+          <p class="form-hint" id="photo-upload-hint">Images up to 12 MB are resized to 512 KB and saved in this browser. For shareable keepsakes, use a photo link.</p>
         </div>
         <label class="field-label" id="memory-url-label" for="memory-url">PHOTO LINK <span class="field-hint">optional alternative</span></label>
         <input id="memory-url" name="url" type="url" placeholder="https://..." />
         <label class="field-label" for="memory-description">WHY THIS ONE?</label>
         <textarea id="memory-description" name="description" rows="2" maxlength="120" placeholder="The little story behind this moment..."></textarea>
-        <p class="form-hint">Memory details are encrypted. Linked photos and media still come from their original websites.</p>
+        <p class="form-hint">Memory details are saved in this browser. Linked photos and media still come from their original websites.</p>
         <div class="dialog-actions"><button class="button button-subtle" id="cancel-memory" type="button">Not now</button><button class="button button-dark" id="save-memory" type="submit">Add to our memories <span>♡</span></button></div>
       </form>
     </dialog>
@@ -197,22 +196,6 @@
       <h2 id="image-viewer-title"></h2>
       <img class="memory-image" id="image-viewer-image" alt="" />
       <p id="image-viewer-description" hidden></p>
-    </dialog>
-
-    <dialog class="security-dialog" id="security-dialog">
-      <form id="security-form" method="dialog">
-        <div class="security-sticker">♡</div>
-        <span class="dialog-kicker" id="security-kicker">LOCKED WITH LOVE</span>
-        <h2 id="security-title">This keepsake is private.</h2>
-        <p id="security-description">Use your shared passphrase to unlock your memories.</p>
-        <label class="field-label" for="security-passphrase">SHARED PASSPHRASE</label>
-        <input id="security-passphrase" type="password" minlength="12" autocomplete="current-password" required />
-        <label class="field-label" id="confirm-label" for="security-confirm" hidden>TYPE IT AGAIN TO CONFIRM</label>
-        <input id="security-confirm" type="password" minlength="12" autocomplete="new-password" hidden />
-        <p class="security-error" id="security-error" role="alert"></p>
-        <p class="security-hint" id="security-hint">Ask your person for the passphrase. The link alone can't open these memories.</p>
-        <button class="button button-dark security-submit" id="security-submit" type="submit">Unlock our memories <span>♡</span></button>
-      </form>
     </dialog>
 
     <div class="toast" id="toast" role="status" aria-live="polite"></div>
